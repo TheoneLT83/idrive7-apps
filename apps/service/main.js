@@ -621,11 +621,13 @@ mgu.run({
                 engineReader = engineReader || new DidReader(d, { ecu: 0x12 });
                 if (!engine.kind) engine.kind = await engineKind(d);
                 const set = engine.kind === 'diesel' ? DIESEL : ENGINE;
-                engine.values = {};
-                for (const k of Object.keys(set)) engine.values[k] = await engineReader.value(k, set[k]);
+                // read whole before shown: the last values stay on the page while the next read runs
+                const got = {};
+                for (const k of Object.keys(set)) got[k] = await engineReader.value(k, set[k]);
                 // bank 2's particulate filter on a twin-unit engine: the second unit's soot
-                if (engine.twin && set === ENGINE) engine.values.soot2 = await engineReader.value('soot2', ENGINE.soot.map((c) => Object.assign({}, c, { ecu: TwinDme.SLAVE })));
-                engine.error = Object.keys(set).some((k) => engine.values[k] !== null) ? '' : 'the engine unit has none of these values';
+                if (engine.twin && set === ENGINE) got.soot2 = await engineReader.value('soot2', ENGINE.soot.map((c) => Object.assign({}, c, { ecu: TwinDme.SLAVE })));
+                engine.values = got;
+                engine.error = Object.keys(set).some((k) => got[k] !== null) ? '' : 'the engine unit has none of these values';
             } catch (e) {
                 engine.error = String(e.message || e);
             }
@@ -725,7 +727,7 @@ mgu.run({
                 [['Load (adapted)', num(v.opfLoad, 3)], ['Ash (adapted)', num(v.opfAsh, 3)]])
                 .forEach((r, i) => row(1088, 464, 136 + i * (two ? Math.round(step * 0.78) : step), r[0], r[1]));
             const at = engine.at ? new Date(engine.at).toTimeString().slice(0, 5) : '';
-            const note = useDemo() ? '' : engine.busy ? 'Reading the engine unit...' : engine.error ? 'Engine unit: ' + engine.error
+            const note = useDemo() ? '' : engine.busy && !engine.at ? 'Reading the engine unit...' : engine.error ? 'Engine unit: ' + engine.error
                 : engine.at ? (two ? 'From the engine unit' + '  ·  ' + at : 'From the engine unit (B58 / B48 / B38), read ' + at) : 'Not read yet';
             cv.text(fit(cv, note, 20, 1500), 48, 496 + ex, 20, engine.error ? t.warn : t.dim);
         }
